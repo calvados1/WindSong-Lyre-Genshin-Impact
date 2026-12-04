@@ -1,0 +1,56 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "疯物之诗琴.py"
+      - "疯物之诗琴（窗口版）.py"
+      - "configure.json"
+      - "icon.ico"
+      - "midi/**"
+      - ".github/workflows/build-windows-exe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller mido pywin32 PyQt5 system_hotkey
+
+      - name: Build application
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name "疯物之诗琴" --icon "icon.ico" --hidden-import win32api --hidden-import win32con --hidden-import win32gui --hidden-import win32timezone --collect-all system_hotkey "疯物之诗琴（窗口版）.py"
+
+          # The original application reads these resources relative to its working directory.
+          New-Item -ItemType Directory -Force -Path "dist/疯物之诗琴/midi" | Out-Null
+          Copy-Item -Path "midi/*" -Destination "dist/疯物之诗琴/midi" -Recurse -Force
+          Copy-Item -Path "configure.json" -Destination "dist/疯物之诗琴/configure.json" -Force
+          Copy-Item -Path "icon.ico" -Destination "dist/疯物之诗琴/icon.ico" -Force
+
+          Compress-Archive -Path "dist/疯物之诗琴" -DestinationPath "dist/疯物之诗琴-Windows.zip" -Force
+
+      - name: Upload packaged EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: 疯物之诗琴-Windows
+          path: dist/疯物之诗琴-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
