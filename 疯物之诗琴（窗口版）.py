@@ -32,6 +32,9 @@ class playWindow(QWidget):
         self.is_dragging = False
         self.is_paused = False  # 添加暂停状态
         self.pause_time = 0  # 记录暂停时的时间
+        self.playback_speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+        self.play_speed_index = 2
+        self.play_speed = self.playback_speeds[self.play_speed_index]
         # 创建文件系统监控器
         self.file_watcher = QFileSystemWatcher()
         self.midi_path = "midi/"
@@ -99,10 +102,15 @@ class playWindow(QWidget):
         self.controlLayout = QHBoxLayout()
         self.playPauseButton = QPushButton('▶ 播放')
         self.stopButton = QPushButton('■ 停止')
+        self.speedButton = QPushButton('速度 1.0×')
+        self.speedButton.setToolTip('点击切换播放速度：0.5×、0.75×、1.0×、1.25×、1.5×、2.0×')
+        self.speedButton.setMinimumWidth(92)
         self.playPauseButton.clicked.connect(self.on_play_pause_button_clicked)
         self.stopButton.clicked.connect(self.on_stop_button_clicked)
+        self.speedButton.clicked.connect(self.on_speed_button_clicked)
         self.controlLayout.addWidget(self.playPauseButton)
         self.controlLayout.addWidget(self.stopButton)
+        self.controlLayout.addWidget(self.speedButton)
         
         # 进度条和时间显示
         self.progressLayout = QVBoxLayout()
@@ -149,6 +157,13 @@ class playWindow(QWidget):
     def play_item_clicked(self, item):
         print('你选择了：' + item.text())
         self.playStatus.setText('你选择了：' + item.text())
+
+    # 循环切换演奏倍速；播放中调整也会立即生效
+    def on_speed_button_clicked(self):
+        self.play_speed_index = (self.play_speed_index + 1) % len(self.playback_speeds)
+        self.play_speed = self.playback_speeds[self.play_speed_index]
+        self.playThread.set_playback_speed(self.play_speed)
+        self.speedButton.setText(f'速度 {self.play_speed:g}×')
 
     # 热键处理函数
     def mkey_press_event(self, i_str):
@@ -246,6 +261,7 @@ class playWindow(QWidget):
             
         self.playThread.set_file_path(self.current_midi_file)
         self.playThread.set_start_time(start_time)
+        self.playThread.set_playback_speed(self.play_speed)
         self.current_time = start_time
         self.is_paused = False
         self.playThread.start()
@@ -277,7 +293,7 @@ class playWindow(QWidget):
     # 更新播放进度
     def update_progress(self):
         if not self.is_dragging and self.playThread.isRunning() and not self.is_paused:
-            self.current_time += 0.1
+            self.current_time += 0.1 * self.play_speed
             if self.current_time > self.total_duration:
                 self.current_time = self.total_duration
                 self.on_stop_button_clicked()  # 播放完成，停止
