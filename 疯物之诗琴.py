@@ -7,6 +7,7 @@ import time
 import json
 import os
 import sys
+import threading
 from PyQt5.QtCore import QThread, pyqtSignal
 
 # 游戏键盘映射
@@ -355,6 +356,8 @@ class PlayThread(QThread):
     def __init__(self, parent=None):
         super(PlayThread, self).__init__(parent)
         self.playFlag = False
+        self.playback_speed = 1.0
+        self._speed_lock = threading.Lock()
         read_configure()
 
     def stop_play(self):
@@ -365,6 +368,34 @@ class PlayThread(QThread):
     
     def set_start_time(self, start_time):
         self.start_time = start_time
+
+    def set_playback_speed(self, speed):
+        """设置播放倍速，允许播放过程中实时调整。"""
+        with self._speed_lock:
+            self.playback_speed = max(0.25, min(float(speed), 4.0))
+
+    def get_playback_speed(self):
+        with self._speed_lock:
+            return self.playback_speed
+
+    def wait_for_time(self, duration):
+        """按当前倍速等待 MIDI 时间；播放中修改倍速会即时生效。"""
+        remaining = max(0.0, float(duration))
+        last_tick = time.monotonic()
+
+        while remaining > 0:
+            if not self.playFlag:
+                return False
+
+            speed = self.get_playback_speed()
+            time.sleep(min(remaining / speed, 0.02))
+
+            now = time.monotonic()
+            elapsed = max(0.0, now - last_tick)
+            remaining -= elapsed * speed
+            last_tick = now
+
+        return self.playFlag
 
     def run(self):
         self.playFlag = True
@@ -411,22 +442,24 @@ class PlayThread(QThread):
         if self.start_time == 0:
             messages_to_play = list(midi)
         
-        # 记录开始播放的时间
-        play_start_time = time.time() - self.start_time
-        
+        # 使用 MIDI 时间轴报告进度，倍速只改变真实等待时间
+        song_time = float(self.start_time)
+
         # 播放消息
         for msg in messages_to_play:
             if not self.playFlag:
                 self.playSignal.emit('停止演奏！')
                 print('停止演奏！')
                 break
-            
-            # 等待消息的时间
-            time.sleep(msg.time)
-            
-            # 发送当前播放进度
-            current_play_time = time.time() - play_start_time
-            self.progressSignal.emit(current_play_time)
+
+            # 按当前倍速等待；停止/暂停时最多约 20ms 响应
+            if not self.wait_for_time(msg.time):
+                self.playSignal.emit('停止演奏！')
+                print('停止演奏！')
+                break
+
+            song_time += float(msg.time)
+            self.progressSignal.emit(song_time)
                 
             if msg.type == "note_on" or msg.type == "note_off":
                 # 如果需要转调，先转换音符
