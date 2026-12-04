@@ -7,6 +7,20 @@ import mido
 from PyQt5.QtCore import QSize, Qt, QRect, pyqtSignal, QCoreApplication, QFileSystemWatcher, QTimer
 from PyQt5.QtGui import QKeySequence, QIcon
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QListWidget, QApplication, QShortcut, QMessageBox, QLineEdit, QHBoxLayout, QSlider, QPushButton
+
+# Compatibility: some pywin32 builds do not expose all multimedia virtual-key constants,
+# while system_hotkey references them during import.
+import win32con
+
+for _key_name, _key_value in {
+    "VK_MEDIA_NEXT_TRACK": 0xB0,
+    "VK_MEDIA_PREV_TRACK": 0xB1,
+    "VK_MEDIA_STOP": 0xB2,
+    "VK_MEDIA_PLAY_PAUSE": 0xB3,
+}.items():
+    if not hasattr(win32con, _key_name):
+        setattr(win32con, _key_name, _key_value)
+
 from system_hotkey import SystemHotkey, SystemRegisterError, InvalidKeyError, UnregisterError
 
 from 疯物之诗琴 import PlayThread, is_admin
